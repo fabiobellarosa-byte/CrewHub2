@@ -1,0 +1,26 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // SOSTITUISCI con l'email del responsabile (minuscole)
+    function isAdmin() {
+      return request.auth != null && request.auth.token.email in ['responsabile@azienda.it'];
+    }
+    function isMine() {
+      return request.auth != null && resource.data.email == request.auth.token.email;
+    }
+    match /people/{id} {
+      allow read: if isAdmin() || isMine();
+      allow write: if isAdmin();
+    }
+    match /shifts/{id} {
+      allow read: if isAdmin() || (isMine() && resource.data.pub == true);
+      allow write: if isAdmin();
+    }
+    match /absences/{id} {
+      allow read, write: if isAdmin();
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
