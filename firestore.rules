@@ -1,0 +1,327 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Pillar 3: Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true && request.auth.token.email is string;
+    }
+
+    function userEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        userEmail() == 'fabio.bellarosa@rtc-spa.it' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isNonEmptyStr(v, maxLen) {
+      return v is string && v.size() >= 1 && v.size() <= maxLen;
+    }
+
+    function isOptStr(v, maxLen) {
+      return v is string && v.size() <= maxLen;
+    }
+
+    // Validation Helpers (Pillar 2)
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'role', 'createdAt']) &&
+        isNonEmptyStr(data.email, 120) &&
+        data.role == 'admin' &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPersonDetails(d) {
+      return d is map &&
+        d.keys().hasOnly(['cf', 'nasc', 'luogoN', 'cell', 'tel', 'emailP', 'via', 'cp', 'citta', 'prov', 'emNome', 'emRel', 'emTel', 'mat', 'ass', 'ctr', 'scad', 'qual', 'liv', 'sede', 'rep', 'note']) &&
+        isOptStr(d.get('cf', ''), 32) &&
+        isOptStr(d.get('nasc', ''), 20) &&
+        isOptStr(d.get('luogoN', ''), 80) &&
+        isOptStr(d.get('cell', ''), 40) &&
+        isOptStr(d.get('tel', ''), 40) &&
+        isOptStr(d.get('emailP', ''), 120) &&
+        isOptStr(d.get('via', ''), 120) &&
+        isOptStr(d.get('cp', ''), 16) &&
+        isOptStr(d.get('citta', ''), 80) &&
+        isOptStr(d.get('prov', ''), 16) &&
+        isOptStr(d.get('emNome', ''), 80) &&
+        isOptStr(d.get('emRel', ''), 60) &&
+        isOptStr(d.get('emTel', ''), 40) &&
+        isOptStr(d.get('mat', ''), 40) &&
+        isOptStr(d.get('ass', ''), 20) &&
+        isOptStr(d.get('ctr', ''), 60) &&
+        isOptStr(d.get('scad', ''), 20) &&
+        isOptStr(d.get('qual', ''), 80) &&
+        isOptStr(d.get('liv', ''), 40) &&
+        isOptStr(d.get('sede', ''), 80) &&
+        isOptStr(d.get('rep', ''), 120) &&
+        isOptStr(d.get('note', ''), 500);
+    }
+
+    function isValidPerson(data) {
+      return data.keys().hasAll(['idx', 'n', 'nome', 'cognome', 'email', 'pt', 'act', 'mo', 'cap', 'fm', 'pm', 's0', 'bo', 'fer', 'per', 'days', 'd', 'updatedAt']) &&
+        data.keys().hasOnly(['idx', 'n', 'nome', 'cognome', 'email', 'pt', 'act', 'mo', 'cap', 'fm', 'pm', 's0', 'bo', 'fer', 'per', 'days', 'd', 'updatedAt']) &&
+        data.idx is int && data.idx >= 0 && data.idx <= 500 &&
+        isNonEmptyStr(data.n, 60) &&
+        isNonEmptyStr(data.nome, 60) &&
+        isOptStr(data.cognome, 60) &&
+        isNonEmptyStr(data.email, 120) &&
+        data.pt is bool &&
+        data.act is bool &&
+        data.mo in ['both', 'office', 'smart'] &&
+        data.cap is number && data.cap >= 0 && data.cap <= 60 &&
+        data.fm is number && data.fm >= 0 && data.fm <= 500 &&
+        data.pm is number && data.pm >= 0 && data.pm <= 500 &&
+        data.s0 is number && data.s0 >= -1000 && data.s0 <= 1000 &&
+        data.bo is number && data.bo >= -1000 && data.bo <= 1000 &&
+        data.fer is number && data.fer >= -500 && data.fer <= 1000 &&
+        data.per is number && data.per >= -500 && data.per <= 1000 &&
+        data.days is list && data.days.size() >= 1 && data.days.size() <= 7 && data.days[0] is int &&
+        isValidPersonDetails(data.d) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDirectoryEntry(data) {
+      return data.keys().hasAll(['idx', 'n', 'act', 'pt', 'mo', 'updatedAt']) &&
+        data.keys().hasOnly(['idx', 'n', 'act', 'pt', 'mo', 'updatedAt']) &&
+        data.idx is int && data.idx >= 0 && data.idx <= 500 &&
+        isNonEmptyStr(data.n, 60) &&
+        data.act is bool &&
+        data.pt is bool &&
+        data.mo in ['both', 'office', 'smart'] &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidShift(data) {
+      return data.keys().hasAll(['monthKey', 'personId', 'email', 'pub', 'codes', 'modes', 'tags', 'updatedAt']) &&
+        data.keys().hasOnly(['monthKey', 'personId', 'email', 'pub', 'codes', 'modes', 'tags', 'updatedAt']) &&
+        isNonEmptyStr(data.monthKey, 7) && data.monthKey.matches('^[0-9]{4}-[0-9]{2}$') &&
+        isValidId(data.personId) &&
+        isNonEmptyStr(data.email, 120) &&
+        data.pub is bool &&
+        data.codes is map && data.codes.size() <= 32 &&
+        data.modes is map && data.modes.size() <= 32 &&
+        data.tags is map && data.tags.size() <= 32 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMonthConfig(data) {
+      return data.keys().hasAll(['monthKey', 'gd', 'pub', 'nomod', 'mreq', 'updatedAt']) &&
+        data.keys().hasOnly(['monthKey', 'gd', 'pub', 'nomod', 'mreq', 'updatedAt']) &&
+        isNonEmptyStr(data.monthKey, 7) && data.monthKey.matches('^[0-9]{4}-[0-9]{2}$') &&
+        data.gd is bool &&
+        data.pub is bool &&
+        data.nomod is list && data.nomod.size() <= 100 &&
+        data.mreq is list && data.mreq.size() <= 100 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRequest(data) {
+      return data.keys().hasAll(['kind', 'personId', 'authorEmail', 'authorName', 'targetPersonId', 'targetEmail', 'targetName', 'monthKey', 'startDate', 'endDate', 'oa', 'ob', 'hours', 'ded', 'permType', 'dispKind', 'note', 'attachmentId', 'attachmentName', 'attachmentSize', 'attachmentType', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['kind', 'personId', 'authorEmail', 'authorName', 'targetPersonId', 'targetEmail', 'targetName', 'monthKey', 'startDate', 'endDate', 'oa', 'ob', 'hours', 'ded', 'permType', 'dispKind', 'note', 'attachmentId', 'attachmentName', 'attachmentSize', 'attachmentType', 'status', 'createdAt', 'updatedAt']) &&
+        data.kind in ['ferie', 'permesso', 'cambio', 'modo', 'disp', 'indisp', 'straord', 'recup', 'bo'] &&
+        isValidId(data.personId) &&
+        isNonEmptyStr(data.authorEmail, 120) &&
+        isNonEmptyStr(data.authorName, 60) &&
+        isOptStr(data.targetPersonId, 64) &&
+        isOptStr(data.targetEmail, 120) &&
+        isOptStr(data.targetName, 60) &&
+        isOptStr(data.monthKey, 7) &&
+        isNonEmptyStr(data.startDate, 10) && data.startDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        isNonEmptyStr(data.endDate, 10) && data.endDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        isOptStr(data.oa, 5) &&
+        isOptStr(data.ob, 5) &&
+        data.hours is number && data.hours >= 0 && data.hours <= 24 &&
+        data.ded is number && data.ded >= 0 && data.ded <= 1000 &&
+        isOptStr(data.permType, 40) &&
+        isOptStr(data.dispKind, 10) &&
+        isOptStr(data.note, 500) &&
+        isOptStr(data.attachmentId, 64) &&
+        isOptStr(data.attachmentName, 160) &&
+        data.attachmentSize is number && data.attachmentSize >= 0 && data.attachmentSize <= 1000000 &&
+        isOptStr(data.attachmentType, 80) &&
+        data.status in ['attesa admin', 'attesa collega', 'approvata', 'rifiutata', 'non valida'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClient(data) {
+      return data.keys().hasAll(['rs', 'stato', 'tipo', 'contatti', 'updatedAt']) &&
+        data.keys().hasOnly(['rs', 'nc', 'piva', 'cfs', 'sdi', 'pec', 'sett', 'tipo', 'stato', 'via', 'cp', 'citta', 'prov', 'naz', 'tel', 'email', 'web', 'note', 'contr', 'ctipo', 'cstato', 'cogg', 'cstip', 'ci', 'cfn', 'cdur', 'rinn', 'cprea', 'cdisd', 'cimp', 'cfatt', 'cpag', 'cterm', 'cpen', 'sla', 'ckpi', 'orari', 'cvol', 'csede', 'cmod', 'crefc', 'ref', 'cclau', 'cnote', 'contatti', 'pdfAttachmentId', 'pdfName', 'pdfSize', 'pdfDate', 'updatedAt']) &&
+        isNonEmptyStr(data.rs, 120) &&
+        isOptStr(data.stato, 40) &&
+        isOptStr(data.tipo, 40) &&
+        data.contatti is list && data.contatti.size() <= 50 &&
+        isOptStr(data.get('pdfAttachmentId', ''), 64) &&
+        isOptStr(data.get('pdfName', ''), 160) &&
+        data.get('pdfSize', 0) is number &&
+        isOptStr(data.get('pdfDate', ''), 10) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAttachment(data) {
+      return data.keys().hasAll(['ownerEmail', 'scope', 'name', 'mimeType', 'size', 'dataUrl', 'createdAt']) &&
+        data.keys().hasOnly(['ownerEmail', 'scope', 'name', 'mimeType', 'size', 'dataUrl', 'createdAt']) &&
+        isNonEmptyStr(data.ownerEmail, 120) &&
+        data.scope in ['request', 'client'] &&
+        isNonEmptyStr(data.name, 160) &&
+        isOptStr(data.mimeType, 80) &&
+        data.size is number && data.size > 0 && data.size <= 700000 &&
+        isNonEmptyStr(data.dataUrl, 950000) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['mr', 'fb', 'hasCustomFb', 'pfmax', 'updatedAt']) &&
+        data.keys().hasOnly(['mr', 'fb', 'hasCustomFb', 'pfmax', 'updatedAt']) &&
+        data.mr is map &&
+        data.fb is map &&
+        data.hasCustomFb is bool &&
+        data.pfmax is int && data.pfmax >= 1 && data.pfmax <= 50 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['toEmail', 'text', 'go', 'read', 'timeLabel', 'createdAt']) &&
+        data.keys().hasOnly(['toEmail', 'text', 'go', 'read', 'timeLabel', 'createdAt']) &&
+        isNonEmptyStr(data.toEmail, 120) &&
+        isNonEmptyStr(data.text, 400) &&
+        isOptStr(data.go, 32) &&
+        data.read is bool &&
+        isOptStr(data.timeLabel, 16) &&
+        data.createdAt is timestamp;
+    }
+
+    // Collection Rules
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isAdmin() && isValidAdmin(incoming()) && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(uid) && isAdmin() && uid != request.auth.uid;
+    }
+
+    match /people/{personId} {
+      allow get: if isValidId(personId) && (isAdmin() || (isVerified() && existing().email == userEmail()));
+      allow list: if isAdmin() || (isVerified() && resource.data.email == userEmail());
+      allow create: if isValidId(personId) && isAdmin() && isValidPerson(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(personId) && isVerified() && isValidPerson(incoming()) && incoming().updatedAt == request.time && (
+        isAdmin() ||
+        (
+          existing().email == userEmail() &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['d', 'updatedAt']) &&
+          incoming().d.diff(existing().d).affectedKeys().hasOnly(['cell', 'tel', 'emailP', 'via', 'cp', 'citta', 'prov', 'emNome', 'emRel', 'emTel'])
+        )
+      );
+      allow delete: if isValidId(personId) && isAdmin();
+    }
+
+    match /directory/{personId} {
+      allow get: if isValidId(personId) && isVerified();
+      allow list: if isVerified();
+      allow create, update: if isValidId(personId) && isAdmin() && isValidDirectoryEntry(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(personId) && isAdmin();
+    }
+
+    match /shifts/{shiftId} {
+      allow get: if isValidId(shiftId) && (isAdmin() || (isVerified() && existing().email == userEmail() && existing().pub == true));
+      allow list: if isAdmin() || (isVerified() && resource.data.email == userEmail() && resource.data.pub == true);
+      allow create, update: if isValidId(shiftId) && isAdmin() && isValidShift(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(shiftId) && isAdmin();
+    }
+
+    match /monthConfigs/{monthKey} {
+      allow get: if isValidId(monthKey) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(monthKey) && isAdmin() && isValidMonthConfig(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(monthKey) && isAdmin();
+    }
+
+    match /requests/{requestId} {
+      allow get: if isValidId(requestId) && (isAdmin() || (isVerified() && (existing().authorEmail == userEmail() || existing().targetEmail == userEmail())));
+      allow list: if isAdmin() || (isVerified() && (resource.data.authorEmail == userEmail() || resource.data.targetEmail == userEmail()));
+      allow create: if isValidId(requestId) && isVerified() && isValidRequest(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            incoming().authorEmail == userEmail() &&
+            incoming().status in ['attesa admin', 'attesa collega'] &&
+            incoming().ded == 0
+          )
+        );
+      allow update: if isValidId(requestId) && isVerified() && isValidRequest(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            existing().status == 'attesa collega' &&
+            existing().targetEmail == userEmail() &&
+            incoming().status in ['attesa admin', 'rifiutata'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    match /clients/{clientId} {
+      allow get: if isValidId(clientId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(clientId) && isAdmin() && isValidClient(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(clientId) && isAdmin();
+    }
+
+    match /attachments/{attachmentId} {
+      allow get: if isValidId(attachmentId) && (isAdmin() || (isVerified() && existing().ownerEmail == userEmail()));
+      allow list: if isAdmin() || (isVerified() && resource.data.ownerEmail == userEmail());
+      allow create: if isValidId(attachmentId) && isVerified() && isValidAttachment(incoming()) &&
+        incoming().createdAt == request.time &&
+        (isAdmin() || (incoming().ownerEmail == userEmail() && incoming().scope == 'request'));
+      allow update: if false;
+      allow delete: if isValidId(attachmentId) && isAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && isVerified();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(settingId) && isAdmin() && isValidSettings(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && (isAdmin() || (isVerified() && existing().toEmail == userEmail()));
+      allow list: if isAdmin() || (isVerified() && resource.data.toEmail == userEmail());
+      allow create: if isValidId(notifId) && isVerified() && isValidNotification(incoming()) &&
+        incoming().createdAt == request.time &&
+        (isAdmin() || (incoming().read == false && incoming().toEmail != userEmail()));
+      allow update: if isValidId(notifId) && isVerified() && isValidNotification(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read']) &&
+        (isAdmin() || existing().toEmail == userEmail());
+      allow delete: if isValidId(notifId) && isAdmin();
+    }
+  }
+}

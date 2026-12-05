@@ -1,0 +1,218 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Explicit registry of users with manager/admin permissions.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "createdAt"]
+    },
+    "Person": {
+      "title": "Person",
+      "description": "Complete HR profile for a team member (PII isolated to owner and admins).",
+      "type": "object",
+      "properties": {
+        "idx": { "type": "integer" },
+        "n": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "nome": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "cognome": { "type": "string", "maxLength": 60 },
+        "email": { "type": "string", "format": "email", "maxLength": 120 },
+        "pt": { "type": "boolean" },
+        "act": { "type": "boolean" },
+        "mo": { "type": "string", "enum": ["both", "office", "smart"] },
+        "cap": { "type": "number" },
+        "fm": { "type": "number" },
+        "pm": { "type": "number" },
+        "s0": { "type": "number" },
+        "bo": { "type": "number" },
+        "fer": { "type": "number" },
+        "per": { "type": "number" },
+        "days": { "type": "array" },
+        "d": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["idx", "n", "nome", "cognome", "email", "pt", "act", "mo", "cap", "fm", "pm", "s0", "bo", "fer", "per", "days", "d", "updatedAt"]
+    },
+    "DirectoryEntry": {
+      "title": "DirectoryEntry",
+      "description": "Non-PII colleague display entry readable by authenticated team members for shift/mode swaps.",
+      "type": "object",
+      "properties": {
+        "idx": { "type": "integer" },
+        "n": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "act": { "type": "boolean" },
+        "pt": { "type": "boolean" },
+        "mo": { "type": "string", "enum": ["both", "office", "smart"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["idx", "n", "act", "pt", "mo", "updatedAt"]
+    },
+    "MonthShift": {
+      "title": "MonthShift",
+      "description": "Monthly shift assignments and work modes (office/smart) for one colleague; visible to colleagues only when pub is true.",
+      "type": "object",
+      "properties": {
+        "monthKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$", "maxLength": 7 },
+        "personId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "email": { "type": "string", "format": "email", "maxLength": 120 },
+        "pub": { "type": "boolean" },
+        "codes": { "type": "object" },
+        "modes": { "type": "object" },
+        "tags": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["monthKey", "personId", "email", "pub", "codes", "modes", "tags", "updatedAt"]
+    },
+    "MonthConfig": {
+      "title": "MonthConfig",
+      "description": "Monthly planning state, avoid-shift constraints, and smart-working overrides (admin only).",
+      "type": "object",
+      "properties": {
+        "monthKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$", "maxLength": 7 },
+        "gd": { "type": "boolean" },
+        "pub": { "type": "boolean" },
+        "nomod": { "type": "array" },
+        "mreq": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["monthKey", "gd", "pub", "nomod", "mreq", "updatedAt"]
+    },
+    "WorkRequest": {
+      "title": "WorkRequest",
+      "description": "Leave, permit, shift swap, mode swap, availability, unavailability, overtime, or time-off recovery request.",
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "enum": ["ferie", "permesso", "cambio", "modo", "disp", "indisp", "straord", "recup", "bo"] },
+        "personId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "authorEmail": { "type": "string", "format": "email", "maxLength": 120 },
+        "authorName": { "type": "string", "maxLength": 60 },
+        "targetPersonId": { "type": "string", "maxLength": 64 },
+        "targetEmail": { "type": "string", "maxLength": 120 },
+        "targetName": { "type": "string", "maxLength": 60 },
+        "monthKey": { "type": "string", "maxLength": 7 },
+        "startDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "endDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "oa": { "type": "string", "maxLength": 5 },
+        "ob": { "type": "string", "maxLength": 5 },
+        "hours": { "type": "number" },
+        "ded": { "type": "number" },
+        "permType": { "type": "string", "maxLength": 40 },
+        "dispKind": { "type": "string", "maxLength": 10 },
+        "note": { "type": "string", "maxLength": 500 },
+        "attachmentId": { "type": "string", "maxLength": 64 },
+        "attachmentName": { "type": "string", "maxLength": 160 },
+        "attachmentSize": { "type": "number" },
+        "attachmentType": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["attesa admin", "attesa collega", "approvata", "rifiutata", "non valida"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kind", "personId", "authorEmail", "authorName", "targetPersonId", "targetEmail", "targetName", "monthKey", "startDate", "endDate", "oa", "ob", "hours", "ded", "permType", "dispKind", "note", "attachmentId", "attachmentName", "attachmentSize", "attachmentType", "status", "createdAt", "updatedAt"]
+    },
+    "ClientRecord": {
+      "title": "ClientRecord",
+      "description": "Client company, contract details, SLA/KPIs, and reference contacts (admin only).",
+      "type": "object",
+      "properties": {
+        "rs": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "stato": { "type": "string", "maxLength": 40 },
+        "tipo": { "type": "string", "maxLength": 40 },
+        "contatti": { "type": "array" },
+        "pdfAttachmentId": { "type": "string", "maxLength": 64 },
+        "pdfName": { "type": "string", "maxLength": 160 },
+        "pdfSize": { "type": "number" },
+        "pdfDate": { "type": "string", "maxLength": 10 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["rs", "stato", "tipo", "contatti", "updatedAt"]
+    },
+    "AttachmentDoc": {
+      "title": "AttachmentDoc",
+      "description": "Small uploaded document or image attachment stored in Firestore (<= 700KB decoded).",
+      "type": "object",
+      "properties": {
+        "ownerEmail": { "type": "string", "format": "email", "maxLength": 120 },
+        "scope": { "type": "string", "enum": ["request", "client"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "mimeType": { "type": "string", "maxLength": 80 },
+        "size": { "type": "number" },
+        "dataUrl": { "type": "string", "maxLength": 950000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerEmail", "scope", "name", "mimeType", "size", "dataUrl", "createdAt"]
+    },
+    "SettingsDoc": {
+      "title": "SettingsDoc",
+      "description": "Global work mode rules, minimum coverage matrix, and max simultaneous leave threshold.",
+      "type": "object",
+      "properties": {
+        "mr": { "type": "object" },
+        "fb": { "type": "object" },
+        "hasCustomFb": { "type": "boolean" },
+        "pfmax": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mr", "fb", "hasCustomFb", "pfmax", "updatedAt"]
+    },
+    "NotificationDoc": {
+      "title": "NotificationDoc",
+      "description": "In-app notification addressed to a specific colleague email or __ADMIN__.",
+      "type": "object",
+      "properties": {
+        "toEmail": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "go": { "type": "string", "maxLength": 32 },
+        "read": { "type": "boolean" },
+        "timeLabel": { "type": "string", "maxLength": 16 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["toEmail", "text", "go", "read", "timeLabel", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin role registry keyed by Firebase Auth UID."
+    },
+    "/people/{personId}": {
+      "schema": { "$ref": "#/entities/Person" },
+      "description": "PII colleague profiles and contract balances."
+    },
+    "/directory/{personId}": {
+      "schema": { "$ref": "#/entities/DirectoryEntry" },
+      "description": "Non-PII roster used by colleagues for swap selection."
+    },
+    "/shifts/{shiftId}": {
+      "schema": { "$ref": "#/entities/MonthShift" },
+      "description": "Monthly shift & modality schedules per colleague (YYYY-MM_personId)."
+    },
+    "/monthConfigs/{monthKey}": {
+      "schema": { "$ref": "#/entities/MonthConfig" },
+      "description": "Per-month generation state and constraints (YYYY-MM)."
+    },
+    "/requests/{requestId}": {
+      "schema": { "$ref": "#/entities/WorkRequest" },
+      "description": "Absence, swap, availability, and overtime/recovery requests."
+    },
+    "/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/ClientRecord" },
+      "description": "Client companies, contracts, and contact persons."
+    },
+    "/attachments/{attachmentId}": {
+      "schema": { "$ref": "#/entities/AttachmentDoc" },
+      "description": "Uploaded PDF/image attachments for requests and client contracts."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SettingsDoc" },
+      "description": "Shared operational settings (workRules)."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/NotificationDoc" },
+      "description": "In-app notifications per recipient."
+    }
+  }
+}
